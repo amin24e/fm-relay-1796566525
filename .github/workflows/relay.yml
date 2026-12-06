@@ -1,0 +1,29 @@
+name: relay
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: ip
+        run: curl -s --max-time 20 https://icanhazip.com; echo
+      - name: scm
+        run: |
+          echo "scm root:"; curl -sS -o /tmp/s -w '%{http_code} %{size_download}\n' --max-time 25 https://as-pyr-ma-p-weur-001.scm.azurewebsites.net/ || true
+          head -c 120 /tmp/s || true; echo
+          echo "scm settings:"; curl -sS -o /dev/null -w '%{http_code}\n' --max-time 25 https://as-pyr-ma-p-weur-001.scm.azurewebsites.net/api/settings || true
+          echo "scm headers:"; curl -sS -D - -o /dev/null --max-time 25 https://as-pyr-ma-p-weur-001.scm.azurewebsites.net/ 2>&1 | tr -d '\r' | grep -iE '^(http|x-ms-forbidden-ip|www-authenticate|server)' || true
+      - name: ftp
+        run: |
+          echo "banner:"; timeout 20 bash -c 'exec 3<>/dev/tcp/as-pyr-ma-p-weur-001.azurewebsites.net/21; head -c 100 <&3' || echo no-banner
+          echo "anon:"; curl -sS -v --max-time 25 "ftp://as-pyr-ma-p-weur-001.azurewebsites.net/" 2>&1 | grep -iE '^< (220|230|331|530|332)|USER|PASS|denied|login' || true
+      - name: ssh
+        run: timeout 20 bash -c 'exec 3<>/dev/tcp/as-pyr-ma-p-weur-001.scm.azurewebsites.net/2222; head -c 120 <&3' || echo no-ssh-banner
+      - name: mysql
+        run: |
+          getent hosts mysql-pyr-p-weur-001.mysql.database.azure.com || echo no-dns
+          timeout 15 bash -c 'exec 3<>/dev/tcp/mysql-pyr-p-weur-001.mysql.database.azure.com/3306; head -c 80 <&3 | xxd | head -2' || echo no-mysql
+      - name: origin
+        run: |
+          echo "main site direct:"; curl -sS -o /dev/null -w '%{http_code} %{size_download}\n' --max-time 25 https://as-pyr-ma-p-weur-001.azurewebsites.net/ || true
